@@ -62,7 +62,7 @@ sequenceDiagram
     Mon-->>Tray: stream_online(stream, probe)
     Tray->>Cfg: mark_stream_online(url)
     Tray->>Tray: update status icon (idle/live/vips)
-    Tray->>Tray: decide notify (NotifyMode + default_notify)
+    Tray->>Tray: decide notify (NotifyMode + default_notify + title_filter)
     alt notification wanted
         alt desktop-notifier available
             Tray->>Notif: notify_stream_online(..., persistent?)
@@ -74,6 +74,8 @@ sequenceDiagram
 ```
 
 Per-stream `notify` (`default`/`no`/`yes`/`persistent`) overrides the global `default_notify`. `persistent` uses a critical-urgency notification with no timeout.
+
+An optional per-stream `title_filter` (a case-insensitive regex) further restricts notifications to streams whose title matches. Live streams are re-probed every interval, so if the title only starts matching mid-stream the monitor emits `stream_title_matched(stream, probe)` and the tray notifies then, at most once per live session. While a filtered stream's title doesn't match, it doesn't count towards the `vips` icon state; `title_match_changed` refreshes the icon when the match flips. An invalid regex is logged and treated as matching.
 
 ## 4. Launching a Stream
 

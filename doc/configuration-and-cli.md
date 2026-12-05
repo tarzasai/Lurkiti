@@ -71,6 +71,7 @@ The config and state files are JSON. Settings are saved whenever a value changes
 | `sl_args` | no | Extra Streamlink arguments (override/merge with defaults) |
 | `mp_args` | no | Extra media-player arguments |
 | `notify` | no | `default`, `no`, `yes`, or `persistent` (default `default`) |
+| `title_filter` | no | Case-insensitive regex; only notify while the stream title matches (e.g. `\birl\b`) |
 | `always_on` | no | Always treat as live (pinned launcher entry, never probed) |
 
 ### Argument placeholders

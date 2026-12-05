@@ -1,5 +1,6 @@
 import logging
 import platform
+import re
 import shlex
 from PyQt6.QtWidgets import (
   QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QLabel, QLineEdit, QDialogButtonBox, QFormLayout,
@@ -46,6 +47,8 @@ class StreamDialog(QDialog):
     name = self.text_name.text().strip()
     stype = self.text_type.text().strip()
     if not url or not name or not stype:
+      return False
+    if not self._title_filter_valid():
       return False
     if self.is_clone:
       return url != self.original_url
@@ -143,6 +146,11 @@ class StreamDialog(QDialog):
     notify_box.addStretch()
     self.radio_notify[NotifyMode.DEFAULT].setToolTip("Use the app's default notification setting")
     self.radio_notify[NotifyMode.YES].setChecked(True)
+    # Title filter (regex)
+    self.text_title_filter = QLineEdit()
+    self.text_title_filter.setFont(MONOSPACE_FONT)
+    self.text_title_filter.setPlaceholderText('Optional regex, e.g. IRL (case-insensitive)')
+    self.text_title_filter.setToolTip('Only notify while the stream title matches this regex')
     # Always on toggle
     self.check_always_on = QCheckBox()
     self.check_always_on.setText("This stream is always live (disable notifications and monitoring)")
@@ -156,6 +164,7 @@ class StreamDialog(QDialog):
     form_layout.addRow('Media player', player_box)
     form_layout.addRow('Preferred quality', quality_box)
     form_layout.addRow('Notify when live', notify_box)
+    form_layout.addRow('Title filter', self.text_title_filter)
     form_layout.addRow('Always streaming', self.check_always_on)
     widget = QWidget()
     widget.setLayout(form_layout)
@@ -229,6 +238,7 @@ class StreamDialog(QDialog):
     self.text_player.setText(self.stream.player)
     self.text_sl_args.setPlainText(self.stream.sl_args)
     self.text_mp_args.setPlainText(self.stream.mp_args)
+    self.text_title_filter.setText(self.stream.title_filter)
     self.check_always_on.setChecked(self.stream.always_on)
     if self.stream.always_on:
       self.radio_notify[NotifyMode.NO].setChecked(True)
@@ -245,6 +255,7 @@ class StreamDialog(QDialog):
     self.text_player.textChanged.connect(self._update_preview)
     self.text_sl_args.textChanged.connect(self._update_preview)
     self.text_mp_args.textChanged.connect(self._update_preview)
+    self.text_title_filter.textChanged.connect(self._on_title_filter_changed)
     self.check_always_on.checkStateChanged.connect(self._on_alwayson_changed)
     self.buttonBox.accepted.connect(self.accept)
     self.buttonBox.rejected.connect(self.reject)
@@ -271,6 +282,24 @@ class StreamDialog(QDialog):
   def _set_notify_enabled(self, enabled: bool) -> None:
     for radio in self.radio_notify.values():
       radio.setEnabled(enabled)
+    self.text_title_filter.setEnabled(enabled)
+
+  def _title_filter_valid(self) -> bool:
+    try:
+      re.compile(self.text_title_filter.text().strip())
+      return True
+    except re.error:
+      return False
+
+  def _on_title_filter_changed(self, _text: str) -> None:
+    try:
+      re.compile(self.text_title_filter.text().strip())
+      self.text_title_filter.setStyleSheet('')
+      self.text_title_filter.setToolTip('Only notify while the stream title matches this regex')
+    except re.error as err:
+      self.text_title_filter.setStyleSheet('border: 1px solid red;')
+      self.text_title_filter.setToolTip(f'Invalid regex: {err}')
+    self._toggle_save_state(self._can_save())
 
   def _refresh_stream_info(self) -> None:
     url = self.text_url.text().strip()
@@ -337,5 +366,6 @@ class StreamDialog(QDialog):
       sl_args=self.text_sl_args.toPlainText().strip(),
       mp_args=self.text_mp_args.toPlainText().strip(),
       notify=next((mode for mode, radio in self.radio_notify.items() if radio.isChecked()), NotifyMode.DEFAULT),
-      always_on=self.check_always_on.isChecked()
+      always_on=self.check_always_on.isChecked(),
+      title_filter=self.text_title_filter.text().strip()
     )
