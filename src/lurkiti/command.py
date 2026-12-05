@@ -182,6 +182,9 @@ def _build_clippiti_command(cfg: Configuration, stream: Stream, alt_player: bool
   quality = _resolve_quality(cfg, stream)
   # Build Clippiti command
   command = [clippiti_path, url, quality]
+  # Lurkiti's debug mode keeps the player's output; make Clippiti's worth keeping.
+  if log.isEnabledFor(logging.DEBUG):
+    command.append('--verbose')
   # Determine the player whose args we'd be using
   relevant_player = cfg.alternate_player if alt_player and cfg.alternate_player else cfg.default_player
   # Only add mpv args if the relevant player is actually mpv (the only player clippiti understands)
