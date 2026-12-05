@@ -108,6 +108,15 @@ class TestSlHelper(unittest.TestCase):
         ok = slhelper.launch_process('bad command')
         self.assertFalse(ok)
 
+    @patch('lurkiti.command.tempfile.NamedTemporaryFile')
+    @patch('lurkiti.command.subprocess.Popen')
+    def test_launch_process_without_debug_creates_no_log_file(self, mock_popen, mock_tmp):
+        with patch.object(slhelper.log, 'isEnabledFor', return_value=False):
+            ok = slhelper.launch_process(['echo', 'hi'])
+        self.assertTrue(ok)
+        mock_tmp.assert_not_called()
+        self.assertIs(mock_popen.call_args.kwargs['stderr'], subprocess.DEVNULL)
+
     def test_build_launch_command_uses_clippiti_when_player_is_clippiti(self):
         cfg = DummyCfg()
         cfg.clippiti_path = '/usr/local/bin/clippiti'

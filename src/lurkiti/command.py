@@ -52,36 +52,40 @@ def launch_process(command: str | list[str]) -> bool:
     log.debug(f'Using Python module: {shlex.join(tokens[:3])}')
   log.debug(f'Launching process: {shlex.join(tokens)}')
   try:
-    is_debug = log.isEnabledFor(logging.DEBUG)
+    if not log.isEnabledFor(logging.DEBUG):
+      subprocess.Popen(
+        tokens,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True
+      )
+      return True
     log_dir = os.path.join(tempfile.gettempdir(), 'lurkiti')
     os.makedirs(log_dir, exist_ok=True)
     log_file = tempfile.NamedTemporaryFile(
       mode='w',
       suffix='.log',
       dir=log_dir,
-      delete=False,
-      delete_on_close=not is_debug
+      delete=False
     )
-    if is_debug:
-      cmd_file = tempfile.NamedTemporaryFile(
-        mode='w',
-        prefix='cmd_',
-        suffix='.log',
-        dir=log_dir,
-        delete=False
-      )
-      cmd_file.write(shlex.join(tokens) + '\n')
-      cmd_file.close()
-      log.debug(f'Command written to: {cmd_file.name}')
-    log.debug(f'Process errors will be logged to: {log_file.name}')
+    cmd_file = tempfile.NamedTemporaryFile(
+      mode='w',
+      prefix='cmd_',
+      suffix='.log',
+      dir=log_dir,
+      delete=False
+    )
+    cmd_file.write(shlex.join(tokens) + '\n')
+    cmd_file.close()
+    log.debug(f'Command written to: {cmd_file.name}')
+    log.debug(f'Process output will be logged to: {log_file.name}')
     subprocess.Popen(
       tokens,
-      stdout=log_file if is_debug else subprocess.DEVNULL,
+      stdout=log_file,
       stderr=log_file,
       start_new_session=True
     )
-    # The child inherits its own duplicated fd; closing the parent's handle
-    # triggers delete_on_close so non-debug logs don't accumulate in /tmp.
+    # The child holds its own duplicated fd, so the parent's handle can be closed.
     log_file.close()
     return True
   except Exception as e:
