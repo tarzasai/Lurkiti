@@ -175,3 +175,24 @@ def test_on_stream_online_shows_message(app, tmp_path):
             assert ti.notifier.calls
     finally:
         ti.monitor.stop(); ti.monitor.wait(); ti.monitor.quit()
+
+
+def test_on_stream_online_skips_notification_when_title_filter_does_not_match(app, tmp_path):
+    from lurkiti.model import Configuration, Stream
+    from lurkiti.session import StreamProbe
+    from lurkiti.ui.trayicon import TrayIcon
+    cfg_path = write_tmp_config(tmp_path)
+    cfg = Configuration(Path(cfg_path))
+    ti = TrayIcon(None, str(cfg.config_path))
+    try:
+        s = Stream(url='https://x', name='X', type='twitch', notify=True, title_filter=r'\birl\b')
+        ti.notify = True
+        with patch('lurkiti.ui.trayicon.get_stream_icon_path', return_value=None):
+            ti._on_stream_online(s, StreamProbe('twitch', True, 'Just Chatting'))
+            assert not ti.notifier.calls
+            ti._on_stream_online(s, StreamProbe('twitch', True, 'IRL Tokyo walk'))
+            assert len(ti.notifier.calls) == 1
+            ti._on_stream_title_matched(s, StreamProbe('twitch', True, 'IRL Osaka'))
+            assert len(ti.notifier.calls) == 2
+    finally:
+        ti.monitor.stop(); ti.monitor.wait(); ti.monitor.quit()

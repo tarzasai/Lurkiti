@@ -90,6 +90,40 @@ class TestMonitor(unittest.TestCase):
             self.assertEqual(len(emitted), 1)
             self.assertEqual(emitted[0][0], 'online')
 
+    def test_title_filter_notifies_once_when_title_starts_matching(self):
+        from lurkiti.model import NotifyMode
+        from test.test_helpers import mock_is_stream_live
+        url = 'https://a.example/'
+        self.cfg.set_stream(self.cfg.streams[url].model_copy(update={'title_filter': 'irl', 'notify': NotifyMode.YES}))
+        online, matched, changed = [], [], []
+        self.monitor.stream_online.connect(lambda s, p=None: online.append(p.title))
+        self.monitor.stream_title_matched.connect(lambda s, p=None: matched.append(p.title))
+        self.monitor.title_match_changed.connect(lambda: changed.append(True))
+
+        def check(title, live=True):
+            with mock_is_stream_live(return_value=StreamProbe('twitch', live, title)):
+                self.monitor._check_single_stream(self.cfg.streams[url])
+
+        check('Just Chatting')
+        self.assertEqual(online, ['Just Chatting'])
+        self.assertEqual(matched, [])
+        self.assertEqual(self.monitor.vips_streams_count(), 0)
+        check('IRL in Tokyo')
+        check('still IRL')
+        self.assertEqual(matched, ['IRL in Tokyo'])
+        self.assertEqual(self.monitor.vips_streams_count(), 1)
+        check('Just Chatting')
+        self.assertEqual(changed, [True])
+        self.assertEqual(self.monitor.vips_streams_count(), 0)
+        check('IRL again')
+        self.assertEqual(matched, ['IRL in Tokyo'])
+        # A new live session can match (and notify) again.
+        check(None, live=False)
+        check('IRL in Osaka')
+        check('IRL in Osaka')
+        self.assertEqual(online, ['Just Chatting', 'IRL in Osaka'])
+        self.assertEqual(matched, ['IRL in Tokyo'])
+
     def test_check_single_stream_offline_emits(self):
         from test.test_helpers import mock_is_stream_live
         # First set previous status to True, then simulate offline

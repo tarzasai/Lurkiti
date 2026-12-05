@@ -48,5 +48,15 @@ class TestConfigurationLoadSave(unittest.TestCase):
         self.assertEqual(loaded['streams']['https://example.com/stream']['name'], 'Changed')
 
 
+class TestStreamTitleFilter(unittest.TestCase):
+    def test_title_matches(self):
+        s = Stream(url='https://x', name='X', type='twitch', title_filter='irl|outdoor')
+        self.assertTrue(s.title_matches('Tokyo IRL walk'))
+        self.assertFalse(s.title_matches('Just Chatting'))
+        self.assertFalse(s.title_matches(None))
+        self.assertTrue(Stream(url='https://x', name='X', type='twitch').title_matches(None))
+        self.assertTrue(Stream(url='https://x', name='X', type='twitch', title_filter='(').title_matches('anything'))
+
+
 if __name__ == '__main__':
     unittest.main()

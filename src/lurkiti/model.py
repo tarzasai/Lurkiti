@@ -1,10 +1,13 @@
 import json
+import logging
+import re
 import time
 from enum import Enum
 from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
 from PyQt6.QtCore import QObject, pyqtSignal, QStandardPaths
 
+log = logging.getLogger(__name__)
 
 class TrayIconStatus(Enum):
   OFF = 'off'
@@ -57,6 +60,19 @@ class Stream(BaseModelWithEmptyToNone):
   mp_args: str | None = Field(None, description="Additional media player arguments")
   notify: NotifyMode = Field(default=NotifyMode.DEFAULT, description="When to notify when the stream goes live: default, no, yes, or persistent")
   always_on: bool = Field(default=False, description="Whether to always consider the stream as live")
+  title_filter: str | None = Field(None, description="Only notify while the stream title matches this regex (case-insensitive)")
+
+  def title_matches(self, title: str | None) -> bool:
+    if not self.title_filter:
+      return True
+    if not title:
+      return False
+    try:
+      return re.search(self.title_filter, title, re.IGNORECASE) is not None
+    except re.error as err:
+      # Fail open so a broken filter (e.g. hand-edited config) can't silence the stream.
+      log.warning(f'Invalid title filter for {self.name}: {err}')
+      return True
 
   @field_validator('notify', mode='before')
   @classmethod

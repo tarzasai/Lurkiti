@@ -46,6 +46,12 @@ def _is_rate_limited(err: BaseException) -> bool:
 class StreamMonitor(QThread):
   stream_online = pyqtSignal(Stream, object)
   stream_offline = pyqtSignal(Stream)
+  # Emitted once per live session when an already-live stream's title starts
+  # matching its title_filter (go-live matches are covered by stream_online).
+  stream_title_matched = pyqtSignal(Stream, object)
+  # Emitted when a live stream's title starts or stops matching after the first
+  # match, so the VIP tray state can be refreshed.
+  title_match_changed = pyqtSignal()
 
   def __init__(self, configuration: Configuration):
     super().__init__()
@@ -53,6 +59,8 @@ class StreamMonitor(QThread):
     self.running = True
     self.paused = not self.cfg.autostart_monitoring
     self.stream_status: dict[str, bool] = {}
+    self.title_match: dict[str, bool] = {}
+    self._matched_this_session: set[str] = set()
     self.last_check_time: dict[str, float] = {}
     self._wake = threading.Event()
     self._in_flight: dict[str, str] = {}  # url -> site
@@ -185,13 +193,25 @@ class StreamMonitor(QThread):
         self._site_gap[site] = gap
     log.debug(f'Checked {stream.name or stream.url} in {time.monotonic() - started:.2f}s: {"online" if is_online else "offline"}')
     previous_status = self.stream_status.get(stream.url, False)
+    previous_match = self.title_match.get(stream.url, False)
+    matches = is_online and stream.title_matches(getattr(probe, 'title', None))
+    self.title_match[stream.url] = matches
+    first_match = matches and stream.url not in self._matched_this_session
+    if matches:
+      self._matched_this_session.add(stream.url)
     # Detect status changes
     if is_online and not previous_status:
       log.info(f'Stream online: {stream.name}')
       self.stream_online.emit(stream, probe)
     elif not is_online and previous_status:
       log.info(f'Stream offline: {stream.name}')
+      self._matched_this_session.discard(stream.url)
       self.stream_offline.emit(stream)
+    elif is_online and first_match:
+      log.info(f'Stream title matched: {stream.name}')
+      self.stream_title_matched.emit(stream, probe)
+    elif is_online and matches != previous_match:
+      self.title_match_changed.emit()
     self.stream_status[stream.url] = is_online
 
   def stop(self) -> None:
@@ -216,6 +236,7 @@ class StreamMonitor(QThread):
     return sum(
       1 for stream in self.cfg.streams.values()
         if stream.notify in (NotifyMode.YES, NotifyMode.PERSISTENT) and self.stream_status.get(stream.url, False)
+          and (not stream.title_filter or self.title_match.get(stream.url, False))
     )
 
   def get_perma_streams(self) -> list[Stream]:

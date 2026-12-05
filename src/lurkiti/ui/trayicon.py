@@ -64,6 +64,8 @@ class TrayIcon(QSystemTrayIcon):
     self.monitor = StreamMonitor(self.cfg)
     self.monitor.stream_online.connect(self._on_stream_online)
     self.monitor.stream_offline.connect(self._on_stream_offline)
+    self.monitor.stream_title_matched.connect(self._on_stream_title_matched)
+    self.monitor.title_match_changed.connect(self._update_icon)
     self.monitor.start()
 
   def _update_menu(self) -> None:
@@ -153,6 +155,12 @@ class TrayIcon(QSystemTrayIcon):
 
   def _on_stream_online(self, stream: Stream, probe=None) -> None:
     self.cfg.mark_stream_online(stream.url)
+    self._update_icon()
+    title = getattr(probe, 'title', None) or ''
+    if self.notify and self._stream_wants_notification(stream) and stream.title_matches(title):
+      self._notify_stream_online(stream, title)
+
+  def _on_stream_title_matched(self, stream: Stream, probe=None) -> None:
     self._update_icon()
     if self.notify and self._stream_wants_notification(stream):
       self._notify_stream_online(stream, getattr(probe, 'title', None) or '')

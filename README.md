@@ -10,6 +10,7 @@ Lurkiti is a system-tray app that monitors livestreams and opens them with [Stre
 - 🖥️ System tray integration with status icons
 - 🎨 Custom player support (mpv, VLC, or your preferred player)
 - ⚙️ Per-stream quality, notification, streamlink and player options overrides
+- 🔎 Optional per-stream title filter (regex) to only get notified when e.g. the title contains "IRL"
 - 🕒 Last online / last watched tracking
 - 🌐 Favicon fetching and caching
 - 📋 Quick launch from clipboard URL
