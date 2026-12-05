@@ -77,3 +77,26 @@ def test_stream_dialog_load_and_get_stream(qtbot):
     qtbot.mouseClick(ok_btn, Qt.MouseButton.LeftButton)
     new_s = dlg.get_stream()
     assert new_s.name == 'PyChanged'
+
+
+@pytest.mark.parametrize('default_notify', [False, True])
+def test_title_filter_enabled_only_when_stream_notifies(qtbot, tmp_path, default_notify):
+    from lurkiti.model import Configuration, NotifyMode
+    from lurkiti.ui.stream import StreamDialog
+
+    cfg = Configuration(Path(write_tmp_config(tmp_path)))
+    cfg.default_notify = default_notify
+    s = Stream(url='https://py.example/', name='Py', type='py', notify=NotifyMode.DEFAULT)
+    dlg = StreamDialog(None, cfg, stream=s)
+    qtbot.addWidget(dlg)
+
+    assert dlg.text_title_filter.isEnabled() is default_notify
+    dlg.radio_notify[NotifyMode.NO].setChecked(True)
+    assert not dlg.text_title_filter.isEnabled()
+    dlg.radio_notify[NotifyMode.PERSISTENT].setChecked(True)
+    assert dlg.text_title_filter.isEnabled()
+    dlg.check_always_on.setChecked(True)
+    assert not dlg.text_title_filter.isEnabled()
+    dlg.check_always_on.setChecked(False)
+    dlg.radio_notify[NotifyMode.YES].setChecked(True)
+    assert dlg.text_title_filter.isEnabled()
