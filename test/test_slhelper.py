@@ -137,6 +137,16 @@ class TestSlHelper(unittest.TestCase):
         # Quality is a comma-separated string like '720p,best'
         self.assertTrue(any('720p' in item for item in cmd))
 
+    def test_build_launch_command_clippiti_verbose_only_in_debug(self):
+        cfg = DummyCfg()
+        cfg.clippiti_path = '/usr/local/bin/clippiti'
+        s = Stream(url='https://example.com/stream', name='Test', type='twitch', player='clippiti', sl_args='--http-no-ssl-verify')
+        with patch.object(slhelper.log, 'isEnabledFor', return_value=False):
+            self.assertNotIn('--verbose', slhelper.build_launch_command(cfg, s))
+        with patch.object(slhelper.log, 'isEnabledFor', return_value=True):
+            cmd = slhelper.build_launch_command(cfg, s)
+        self.assertLess(cmd.index('--verbose'), cmd.index('--'))
+
     def test_build_launch_command_clippiti_includes_streamlink_args(self):
         cfg = DummyCfg()
         cfg.clippiti_path = '/usr/bin/clippiti'
