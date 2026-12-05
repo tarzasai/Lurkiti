@@ -21,6 +21,13 @@ SL_ARGS_HINT = '''
   </a>
 </body></html>
 '''
+TITLE_FILTER_LINKS = '''
+<html><head/><body>
+  <a href="https://regex101.com/"><span style=" text-decoration: underline; color:#4285f4;">Test your regex</span></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://regexone.com/"><span style=" text-decoration: underline; color:#4285f4;">Regex for beginners</span></a>
+</body></html>
+'''
 MONOSPACE_FONT = QFont('monospace')
 MONOSPACE_FONT.setStyleHint(QFont.StyleHint.Monospace)
 
@@ -152,6 +159,13 @@ class StreamDialog(QDialog):
     self.text_title_filter.setPlaceholderText('Optional regex, e.g. IRL (case-insensitive)')
     self.text_title_filter.setToolTip('Only notify while the stream title matches this regex')
     # Always on toggle
+    self.title_filter_links = QLabel(TITLE_FILTER_LINKS)
+    self.title_filter_links.setOpenExternalLinks(True)
+    title_filter_box = QVBoxLayout()
+    title_filter_box.setContentsMargins(0, 0, 0, 0)
+    title_filter_box.addWidget(self.text_title_filter)
+    title_filter_box.addWidget(self.title_filter_links)
+
     self.check_always_on = QCheckBox()
     self.check_always_on.setText("This stream is always live (disable notifications and monitoring)")
     # Form
@@ -163,9 +177,9 @@ class StreamDialog(QDialog):
     form_layout.addRow('Display name', self.text_name)
     form_layout.addRow('Media player', player_box)
     form_layout.addRow('Preferred quality', quality_box)
-    form_layout.addRow('Notify when live', notify_box)
-    form_layout.addRow('Title filter', self.text_title_filter)
     form_layout.addRow('Always streaming', self.check_always_on)
+    form_layout.addRow('Notify when live', notify_box)
+    form_layout.addRow('Title filter', title_filter_box)
     widget = QWidget()
     widget.setLayout(form_layout)
     return widget
@@ -245,6 +259,7 @@ class StreamDialog(QDialog):
       self._set_notify_enabled(False)
     else:
       self.radio_notify[self.stream.notify].setChecked(True)
+    self._update_title_filter_enabled()
     self._update_title()
     self._update_preview()
 
@@ -257,6 +272,7 @@ class StreamDialog(QDialog):
     self.text_mp_args.textChanged.connect(self._update_preview)
     self.text_title_filter.textChanged.connect(self._on_title_filter_changed)
     self.check_always_on.checkStateChanged.connect(self._on_alwayson_changed)
+    self.radio_notify_group.buttonToggled.connect(lambda *_: self._update_title_filter_enabled())
     self.buttonBox.accepted.connect(self.accept)
     self.buttonBox.rejected.connect(self.reject)
 
@@ -282,6 +298,16 @@ class StreamDialog(QDialog):
   def _set_notify_enabled(self, enabled: bool) -> None:
     for radio in self.radio_notify.values():
       radio.setEnabled(enabled)
+    self._update_title_filter_enabled()
+
+  def _update_title_filter_enabled(self) -> None:
+    # The filter only matters when this stream would actually notify.
+    if self.check_always_on.isChecked() or self.radio_notify[NotifyMode.NO].isChecked():
+      enabled = False
+    elif self.radio_notify[NotifyMode.DEFAULT].isChecked():
+      enabled = self.cfg.default_notify
+    else:
+      enabled = True
     self.text_title_filter.setEnabled(enabled)
 
   def _title_filter_valid(self) -> bool:
