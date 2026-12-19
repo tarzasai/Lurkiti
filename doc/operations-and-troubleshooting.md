@@ -55,3 +55,5 @@ QT_QPA_PLATFORM=offscreen PYTHONPATH=src ./.venv/bin/python -m pytest --forked
 Use `--log-level DEBUG` for verbose diagnostics, and `--denoise-logging` to quiet noisy dependencies.
 
 When debug logging is enabled, each launched player's stdout/stderr is written to a log under `<tmp>/lurkiti/`, and the exact command is written to a `cmd_*.log` file there, so a failed launch can be inspected after the fact. Clippiti is also launched with `--verbose` in this mode, so its log includes mpv, Streamlink and A/V-sync diagnostics. Without debug logging the player's output is discarded and no log files are created.
+
+Uncaught exceptions (from the GUI or worker threads) are always written with their full traceback to stderr, which the desktop session usually forwards to the systemd journal; when stderr isn't the journal (e.g. started from a terminal), they're also sent to syslog under the `lurkiti` identifier. Native crashes dump every thread's Python stack to stderr via `faulthandler`. To review them on Linux: `journalctl --user -b | grep -i -A30 lurkiti` or `journalctl -t lurkiti`.

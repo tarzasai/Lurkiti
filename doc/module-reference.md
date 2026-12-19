@@ -5,7 +5,7 @@
 - `src/lurkiti/main.py`
 - Responsibilities:
   - CLI parsing (`-c/--config`, `-l/--log-level`, `--denoise-logging`)
-  - logging setup and a `QMessageBox`-based `excepthook`
+  - logging setup, crash reporting (uncaught exceptions from the GUI and worker threads are written to stderr and, when stderr isn't already the systemd journal, to syslog; `faulthandler` dumps stacks on native crashes) and a `QMessageBox`-based `excepthook`
   - `QApplication` creation and app metadata
   - child-reaping setup (`configure_child_reaping`)
   - one-time Streamlink load (`load_sl_user_stuff`)
