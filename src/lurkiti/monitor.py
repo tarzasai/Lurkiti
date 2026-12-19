@@ -4,6 +4,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 from PyQt6.QtCore import QThread, pyqtSignal
+from streamlink.exceptions import FatalPluginError, NoPluginError
 
 from lurkiti.model import Configuration, Stream, NotifyMode
 from lurkiti.session import is_stream_live
@@ -27,6 +28,11 @@ _MAX_PARALLEL_CHECKS = 4
 # 429 up to the cap.
 _SITE_GAP_SECONDS = 0.5
 _SITE_GAP_MAX_SECONDS = 5.0
+
+# A failed probe (network error, API hiccup) keeps the stream's previous status,
+# but only for this many consecutive failures; then it is reported offline so a
+# permanently broken stream can't stay "online" forever.
+_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 
 
 def _site_of(url: str) -> str:
@@ -65,6 +71,7 @@ class StreamMonitor(QThread):
     self._wake = threading.Event()
     self._in_flight: dict[str, str] = {}  # url -> site
     self._site_gap: dict[str, float] = {}
+    self._probe_errors: dict[str, int] = {}  # url -> consecutive failed probes
     self._in_flight_lock = threading.Lock()
     self._executor: ThreadPoolExecutor | None = None
     # Config edits (global or per-stream, e.g. toggling always_on or changing the
@@ -174,6 +181,11 @@ class StreamMonitor(QThread):
         stream.sl_args
       )
       is_online = probe.is_live
+    except (NoPluginError, FatalPluginError) as e:
+      # No plugin for the URL, or the plugin's own "room is offline" signal.
+      log.debug(f'Stream offline checking {stream.url}: {e}')
+      probe = None
+      is_online = False
     except Exception as e:
       if _is_rate_limited(e):
         site = _site_of(stream.url)
@@ -181,9 +193,16 @@ class StreamMonitor(QThread):
         self._site_gap[site] = gap
         log.warning(f'Rate limited checking {stream.name or stream.url}; keeping its previous status, pausing {gap:.1f}s between {site} checks')
         return
-      log.debug(f'Stream offline or error checking {stream.url}: {e}')
+      errors = self._probe_errors.get(stream.url, 0) + 1
+      self._probe_errors[stream.url] = errors
+      if errors < _MAX_CONSECUTIVE_PROBE_ERRORS:
+        log.warning(f'Error checking {stream.name or stream.url} ({errors}/{_MAX_CONSECUTIVE_PROBE_ERRORS}), keeping its previous status: {e}')
+        self.stream_status.setdefault(stream.url, False)
+        return
+      log.warning(f'Error checking {stream.name or stream.url} ({errors}/{_MAX_CONSECUTIVE_PROBE_ERRORS}), treating it as offline: {e}')
       probe = None
       is_online = False
+    self._probe_errors.pop(stream.url, None)
     site = _site_of(stream.url)
     if site in self._site_gap:
       gap = self._site_gap[site] / 2

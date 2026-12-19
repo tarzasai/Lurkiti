@@ -48,7 +48,7 @@ sequenceDiagram
     end
 ```
 
-The loop is event-driven: it sleeps until the next stream is due (via a `threading.Event`) and is woken immediately on `pause`/`resume`/`stop`, on any configuration change (`config_changed`, e.g. an `always_on` toggle or interval edit) and whenever a check finishes. Due checks run on a pool of up to 4 worker threads, each with its own Streamlink session, but never two against the same site at once. A site that answers HTTP 429 gets a pause between its checks (0.5 s, doubling up to 5 s, halving again after each successful check), and the rate-limited stream keeps its previous status instead of being reported offline. Each check's duration is logged at debug level.
+The loop is event-driven: it sleeps until the next stream is due (via a `threading.Event`) and is woken immediately on `pause`/`resume`/`stop`, on any configuration change (`config_changed`, e.g. an `always_on` toggle or interval edit) and whenever a check finishes. Due checks run on a pool of up to 4 worker threads, each with its own Streamlink session, but never two against the same site at once. A site that answers HTTP 429 gets a pause between its checks (0.5 s, doubling up to 5 s, halving again after each successful check), and the rate-limited stream keeps its previous status instead of being reported offline. Other probe errors (network failures, API hiccups) are logged as warnings and also keep the previous status, for up to 3 consecutive failures, after which the stream is reported offline; a plugin's `FatalPluginError` (e.g. "room is offline") or a missing plugin still counts as offline right away. Each check's duration is logged at debug level.
 
 ## 3. Going Live and Notification
 

@@ -61,6 +61,36 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(emitted, [])
         self.assertTrue(self.monitor.stream_status['https://a.example/'])
 
+    def test_probe_errors_keep_previous_status_until_limit(self):
+        from streamlink.exceptions import FatalPluginError, PluginError
+        from lurkiti import monitor as monitor_mod
+        from test.test_helpers import mock_is_stream_live
+        url = 'https://a.example/'
+        stream = self.cfg.streams[url]
+        emitted = []
+        self.monitor.stream_offline.connect(lambda s: emitted.append(s))
+        self.monitor.stream_status[url] = True
+        with mock_is_stream_live(side_effect=PluginError('read timed out')):
+            for _ in range(monitor_mod._MAX_CONSECUTIVE_PROBE_ERRORS - 1):
+                self.monitor._check_single_stream(stream)
+        self.assertEqual(emitted, [])
+        self.assertTrue(self.monitor.stream_status[url])
+        # A successful probe resets the error count.
+        with mock_is_stream_live(return_value=StreamProbe('t', True)):
+            self.monitor._check_single_stream(stream)
+        with mock_is_stream_live(side_effect=PluginError('read timed out')):
+            for _ in range(monitor_mod._MAX_CONSECUTIVE_PROBE_ERRORS - 1):
+                self.monitor._check_single_stream(stream)
+            self.assertEqual(emitted, [])
+            self.monitor._check_single_stream(stream)
+        self.assertEqual(len(emitted), 1)
+        self.assertFalse(self.monitor.stream_status[url])
+        # A plugin's fatal "room is offline" error counts as offline immediately.
+        self.monitor.stream_status[url] = True
+        with mock_is_stream_live(side_effect=FatalPluginError('Room is offline')):
+            self.monitor._check_single_stream(stream)
+        self.assertEqual(len(emitted), 2)
+
     def test_site_gap_grows_on_rate_limit_and_decays_on_success(self):
         import requests
         from test.test_helpers import mock_is_stream_live
